@@ -529,6 +529,18 @@ body.notes-closed #toggleNotes {
   padding-bottom: 3px;
 }
 
+/* 批注：虚线 + 淡底，和实线下划线一眼区分开 */
+.ann-note {
+  border-bottom: 1.5px dashed rgba(201, 162, 39, 0.9);
+  background: rgba(201, 162, 39, 0.1);
+  padding-bottom: 1px;
+}
+
+/* 批注位置的小笔：用伪元素画，不塞文本节点（否则会打乱正文偏移） */
+.ann-mark::before {
+  content: '✎';
+}
+
 .ann-mark {
   color: var(--hand);
   font-size: 0.72em;
@@ -576,10 +588,16 @@ body.notes-closed #toggleNotes {
   background-size: 8px 4px;
   border-radius: 0;
 }
+.dot.note {
+  background: rgba(201, 162, 39, 0.12);
+  border-bottom: 2px dashed var(--accent);
+  border-radius: 0;
+}
 
 .ann-row .lbl { flex: 1; color: var(--text); }
 
-.ann-row .del {
+.ann-row .del,
+.ann-row .see {
   appearance: none;
   border: 1px solid var(--line);
   background: transparent;
@@ -590,7 +608,8 @@ body.notes-closed #toggleNotes {
   cursor: pointer;
 }
 
-.ann-row .del:hover { color: var(--accent); border-color: var(--accent); }
+.ann-row .del:hover,
+.ann-row .see:hover { color: var(--accent); border-color: var(--accent); }
 
 /* ---------------------------------------------------------------- 选中工具条 */
 .selbar {

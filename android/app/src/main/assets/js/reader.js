@@ -34,6 +34,14 @@
   }
 
   /* ------------------------------------------------ 渲染 */
+  /* 标注类别：带批注文字的一律按「批注」显示
+   * （兼容旧数据里批注被误存成 style=underline 的记录） */
+  function markKind(a) {
+    if (!a) return 'highlight';
+    if (a.note) return 'note';
+    return a.style || 'highlight';
+  }
+
   function renderParagraph(p, text, pi) {
     const marks = (state.anns || []).filter((a) => a.para === pi && !a.deleted);
     if (!marks.length) {
@@ -47,6 +55,7 @@
       bounds.add(Math.max(0, Math.min(text.length, m.end)));
     });
     const pts = Array.from(bounds).sort((a, b) => a - b);
+    const pinned = new Set();
 
     for (let i = 0; i < pts.length - 1; i++) {
       const s = pts[i];
@@ -55,12 +64,23 @@
       const covering = marks.filter((m) => m.start <= s && m.end >= e);
       const seg = document.createElement('span');
       seg.className = 'seg';
+      let pin = null;
       if (covering.length) {
-        covering.forEach((m) => seg.classList.add('ann-' + (m.style || 'highlight')));
+        covering.forEach((m) => seg.classList.add('ann-' + markKind(m)));
         seg.dataset.anns = covering.map((m) => m.id).join(',');
         seg.dataset.para = pi;
+        // 有批注文字的，在它覆盖的第一个分段末尾挂一支小笔
+        // 笔形由 CSS 伪元素画，不塞文本节点，免得扰乱正文偏移计算
+        const withNote = covering.find((m) => m.note && !pinned.has(m.id));
+        if (withNote) {
+          pinned.add(withNote.id);
+          pin = document.createElement('span');
+          pin.className = 'ann-mark';
+          pin.dataset.ann = withNote.id;
+        }
       }
       seg.textContent = text.slice(s, e);
+      if (pin) seg.appendChild(pin);
       p.appendChild(seg);
     }
   }
@@ -278,7 +298,7 @@
     $$('#selbar button[data-style]').forEach((b) => {
       const st = b.dataset.style;
       const has = (state.anns || []).some((a) => a.para === pi
-        && a.style === st && !a.deleted
+        && markKind(a) === st && !a.deleted
         && a.start <= s && a.end >= e);
       b.classList.toggle('is-on', has);
     });
@@ -315,8 +335,10 @@
       if (!a) return;
       const row = document.createElement('div');
       row.className = 'ann-row';
-      row.innerHTML = '<span class="dot ' + (a.style || 'highlight') + '"></span>'
-        + '<span class="lbl">' + styleName(a.style) + '</span>'
+      const kind = markKind(a);
+      row.innerHTML = '<span class="dot ' + kind + '"></span>'
+        + '<span class="lbl">' + styleName(kind) + '</span>'
+        + (a.note ? '<button class="see" data-id="' + id + '">看</button>' : '')
         + '<button class="del" data-id="' + id + '">移除</button>';
       menu.appendChild(row);
     });
@@ -330,6 +352,7 @@
   }
 
   function styleName(s) {
+    if (s === 'note') return '批注';
     if (s === 'underline') return '下划线';
     if (s === 'wavy') return '波浪线';
     return '高亮';
@@ -360,7 +383,7 @@
         para: pendingSel.para,
         start: pendingSel.start,
         end: pendingSel.end,
-        style: 'underline',
+        style: 'note',
         quote: pendingSel.text,
         note: note,
       });
@@ -594,22 +617,30 @@
 
   // 点已有标记 → 菜单
   document.addEventListener('click', (e) => {
+    // 小笔优先：它嵌在分段里面，不先拦下来会被下面的分段菜单吞掉
+    const mk = e.target.closest('.ann-mark');
+    if (mk) {
+      hideAnnMenu();
+      showNotePop(Number(mk.dataset.ann), mk);
+      return;
+    }
     const seg = e.target.closest('.seg[data-anns]');
     if (seg && !window.getSelection().toString()) {
       showAnnMenu(seg);
       return;
     }
-    if (!e.target.closest('#annMenu') && !e.target.closest('.ann-mark')) {
+    if (!e.target.closest('#annMenu')) {
       hideAnnMenu();
       $('#notePop').classList.remove('show');
-    }
-    const mk = e.target.closest('.ann-mark');
-    if (mk) {
-      showNotePop(Number(mk.dataset.ann), mk);
     }
   });
 
   $('#annMenu').addEventListener('click', async (e) => {
+    const see = e.target.closest('button.see');
+    if (see) {
+      showNotePop(Number(see.dataset.id), see);
+      return;
+    }
     const b = e.target.closest('button.del');
     if (!b) return;
     const id = Number(b.dataset.id);

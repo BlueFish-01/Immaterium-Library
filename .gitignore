@@ -1,0 +1,25 @@
+# ---- 书库数据：版权 epub + 私人批注/随笔，绝不入库 ----
+data/
+
+# ---- 本地构建环境：工具链压缩包 + Gradle/SDK 缓存（约 900MB）----
+.build/
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+
+# ---- Android 构建产物 ----
+android/.gradle/
+android/app/build/
+android/local.properties
+*.apk
+
+# ---- 调试截图、日志、临时浏览器 profile ----
+tools/*.png
+tools/*.log
+tools/edge-*/
+
+# ---- 系统 ----
+Thumbs.db
+desktop.ini
+*.lnk

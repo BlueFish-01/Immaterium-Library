@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0d11">
+<title>亚空间Library</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="shelf-page">
+
+<header class="topbar">
+  <h1 class="brand">亚空间<span>Library</span></h1>
+  <div class="actions">
+    <input id="search" class="search" type="search" placeholder="搜书名 / 作者" autocomplete="off">
+    <select id="shelfFilter" class="sel"></select>
+    <button id="syncBtn" class="btn" hidden>从电脑同步</button>
+    <button id="newShelfBtn" class="btn">＋书库</button>
+    <button id="editBtn" class="btn">编辑</button>
+    <button id="importBtn" class="btn">导入 epub</button>
+    <input id="fileInput" type="file" accept=".epub,application/epub+zip" hidden>
+  </div>
+</header>
+
+<div id="editBar" class="edit-bar" hidden>
+  <span id="selCount">已选 0 本</span>
+  <div class="spacer"></div>
+  <button class="btn" id="moveBtn">移动到书库</button>
+  <button class="btn danger" id="delBtn">删除</button>
+  <button class="btn" id="cancelEdit">取消</button>
+</div>
+
+<div id="addrBar" class="addr-bar" hidden></div>
+<main id="shelf" class="shelf"></main>
+
+<div id="empty" class="empty">
+  <p>书架是空的。</p>
+  <p class="dim">电脑版：拖一本 epub 进来。<br>手机版：点右上角「从电脑同步」把书拉下来。</p>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="js/mirror.js"></script>
+<script src="js/localdb.js"></script>
+<script src="js/api.js"></script>
+<script src="js/shelf.js"></script>
+</body>
+</html>

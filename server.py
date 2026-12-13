@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import glob
 import json
 import hashlib
 import mimetypes
@@ -298,9 +299,15 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, data, ctype)
 
     def _apk(self):
-        apk = os.path.join(ROOT, "android", "app", "build", "outputs",
-                           "apk", "debug", "app-debug.apk")
-        if not os.path.isfile(apk):
+        # 开发版在构建目录里；分享包把 apk 放在项目根，两种都要认
+        candidates = [
+            os.path.join(ROOT, "android", "app", "build", "outputs",
+                         "apk", "debug", "app-debug.apk"),
+            os.path.join(ROOT, "warp-library.apk"),
+        ]
+        candidates.extend(sorted(glob.glob(os.path.join(ROOT, "*.apk"))))
+        apk = next((p for p in candidates if os.path.isfile(p)), None)
+        if not apk:
             return self._err("APK 还没构建", 404)
         with open(apk, "rb") as f:
             data = f.read()

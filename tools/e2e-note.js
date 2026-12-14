@@ -9,7 +9,7 @@ const CDP_PORT = process.argv[2] || '9223';
 const PAGE_URL = process.argv[3];
 const BOOK_ID = process.argv[4] || '8';
 const API_BASE = process.argv[5] || 'http://127.0.0.1:8897';
-const SHOT_DIR = 'D:\\AI生成\\项目\\warp-library\\tools';
+const SHOT_DIR = 'D:\\AI生成\\项目\\Immaterium-Library\\tools';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

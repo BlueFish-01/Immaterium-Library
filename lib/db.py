@@ -75,6 +75,17 @@ CREATE TABLE IF NOT EXISTS audio (
     duration REAL,
     PRIMARY KEY (book_id, chapter, sent)
 );
+CREATE TABLE IF NOT EXISTS bookmarks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uuid TEXT,
+    book_id INTEGER,
+    chapter INTEGER,
+    para INTEGER,
+    excerpt TEXT,
+    created_at REAL,
+    updated_at REAL,
+    deleted INTEGER DEFAULT 0
+);
 """
 
 
@@ -212,7 +223,8 @@ def list_books(db_path):
     con = _con(db_path)
     try:
         rows = con.execute(
-            "SELECT b.*, p.chapter, p.para, p.sentence FROM books b"
+            "SELECT b.*, p.chapter, p.para, p.sentence,"
+            " p.updated_at AS last_read FROM books b"
             " LEFT JOIN progress p ON p.book_id=b.id ORDER BY b.id DESC").fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -601,6 +613,96 @@ def notes_since(db_path, ts):
         rows = con.execute(
             "SELECT uuid, book_id, chapter, content, created_at, updated_at, deleted"
             " FROM book_notes WHERE updated_at > ?", (ts,)).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        con.close()
+
+
+# ---------------------------------------------------------------- 书签（段落级）
+def list_bookmarks(db_path, book_id):
+    con = _con(db_path)
+    try:
+        rows = con.execute(
+            "SELECT * FROM bookmarks WHERE book_id=? AND deleted=0"
+            " ORDER BY chapter, para, id", (book_id,)).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        con.close()
+
+
+def add_bookmark(db_path, b):
+    """同一段重复加书签时直接返回已有的那条，不产生重复。"""
+    con = _con(db_path)
+    try:
+        dup = con.execute(
+            "SELECT id FROM bookmarks WHERE book_id=? AND chapter=? AND para=?"
+            " AND deleted=0",
+            (b["book_id"], b["chapter"], b["para"])).fetchone()
+        if dup:
+            return dup["id"]
+        now = time.time()
+        cur = con.execute(
+            "INSERT INTO bookmarks(uuid, book_id, chapter, para, excerpt,"
+            " created_at, updated_at, deleted) VALUES(?,?,?,?,?,?,?,0)",
+            (b.get("uuid") or uuid.uuid4().hex, b["book_id"], b["chapter"],
+             b["para"], b.get("excerpt", ""), now,
+             b.get("updated_at") or now),
+        )
+        con.commit()
+        return cur.lastrowid
+    finally:
+        con.close()
+
+
+def delete_bookmark(db_path, bookmark_id):
+    """软删除：留一条 deleted=1，好同步给另一端。"""
+    con = _con(db_path)
+    try:
+        con.execute("UPDATE bookmarks SET deleted=1, updated_at=? WHERE id=?",
+                    (time.time(), bookmark_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def upsert_bookmark(db_path, b):
+    uid = b.get("uuid")
+    if not uid:
+        return None
+    con = _con(db_path)
+    try:
+        now = time.time()
+        row = con.execute(
+            "SELECT id, updated_at FROM bookmarks WHERE uuid=?", (uid,)).fetchone()
+        if row is None:
+            cur = con.execute(
+                "INSERT INTO bookmarks(uuid, book_id, chapter, para, excerpt,"
+                " created_at, updated_at, deleted) VALUES(?,?,?,?,?,?,?,?)",
+                (uid, b.get("book_id", 0), b.get("chapter", 0), b.get("para", 0),
+                 b.get("excerpt", ""), b.get("created_at") or now,
+                 b.get("updated_at") or now, int(b.get("deleted") or 0)),
+            )
+            con.commit()
+            return cur.lastrowid
+        if (b.get("updated_at") or 0) > (row["updated_at"] or 0):
+            con.execute(
+                "UPDATE bookmarks SET chapter=?, para=?, excerpt=?, updated_at=?,"
+                " deleted=? WHERE id=?",
+                (b.get("chapter", 0), b.get("para", 0), b.get("excerpt", ""),
+                 b.get("updated_at") or now, int(b.get("deleted") or 0), row["id"]),
+            )
+            con.commit()
+        return row["id"]
+    finally:
+        con.close()
+
+
+def bookmarks_since(db_path, ts):
+    con = _con(db_path)
+    try:
+        rows = con.execute(
+            "SELECT uuid, book_id, chapter, para, excerpt, created_at, updated_at,"
+            " deleted FROM bookmarks WHERE updated_at > ?", (ts,)).fetchall()
         return [dict(r) for r in rows]
     finally:
         con.close()

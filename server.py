@@ -55,7 +55,7 @@ def lan_ip():
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "WarpLibrary/0.3"
+    server_version = "ImmateriumLibrary/0.4"
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -147,6 +147,10 @@ class Handler(BaseHTTPRequestHandler):
                 rows = db.list_notes(
                     DB_PATH, int(m.group(1)), int(ch[0]) if ch else None)
                 return self._json({"notes": rows})
+            m = re.match(r"^/api/books/(\d+)/bookmarks$", p)
+            if m:
+                return self._json(
+                    {"bookmarks": db.list_bookmarks(DB_PATH, int(m.group(1)))})
             if p == "/apk":
                 return self._apk()
             return self._static(p)
@@ -210,6 +214,11 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self._body() or b"{}")
                 db.update_note(DB_PATH, int(m.group(2)), body.get("content", ""))
                 return self._json({"ok": True})
+            m = re.match(r"^/api/books/(\d+)/bookmarks$", p)
+            if m:
+                body = json.loads(self._body() or b"{}")
+                body["book_id"] = int(m.group(1))
+                return self._json({"id": db.add_bookmark(DB_PATH, body)})
             if p == "/api/delete":
                 body = json.loads(self._body() or b"{}")
                 db.delete_book(DB_PATH, int(body.get("id", 0)))
@@ -240,12 +249,16 @@ class Handler(BaseHTTPRequestHandler):
         ma = re.match(r"^/api/annotations/(\d+)$", u.path)
         mn = re.match(r"^/api/notes/(\d+)$", u.path)
         ms = re.match(r"^/api/shelves/(\d+)$", u.path)
+        mb = re.match(r"^/api/bookmarks/(\d+)$", u.path)
         try:
             if ma:
                 db.delete_annotation(DB_PATH, int(ma.group(1)))
                 return self._json({"ok": True})
             if mn:
                 db.delete_note(DB_PATH, int(mn.group(1)))
+                return self._json({"ok": True})
+            if mb:
+                db.delete_bookmark(DB_PATH, int(mb.group(1)))
                 return self._json({"ok": True})
             if ms:
                 db.delete_shelf(DB_PATH, int(ms.group(1)))
@@ -263,6 +276,7 @@ class Handler(BaseHTTPRequestHandler):
             "annotations": db.changes_since(DB_PATH, since),
             "progress": db.progress_since(DB_PATH, since),
             "notes": db.notes_since(DB_PATH, since),
+            "bookmarks": db.bookmarks_since(DB_PATH, since),
             "serverTime": time.time(),
         }
 
@@ -281,6 +295,11 @@ class Handler(BaseHTTPRequestHandler):
         for n in body.get("notes") or []:
             try:
                 db.upsert_note(DB_PATH, n)
+            except Exception:  # noqa: BLE001
+                pass
+        for bm in body.get("bookmarks") or []:
+            try:
+                db.upsert_bookmark(DB_PATH, bm)
             except Exception:  # noqa: BLE001
                 pass
         return self._sync_payload(since)
@@ -303,7 +322,8 @@ class Handler(BaseHTTPRequestHandler):
         candidates = [
             os.path.join(ROOT, "android", "app", "build", "outputs",
                          "apk", "debug", "app-debug.apk"),
-            os.path.join(ROOT, "warp-library.apk"),
+            os.path.join(ROOT, "Immaterium-Library.apk"),
+            os.path.join(ROOT, "warp-library.apk"),  # 兼容旧分享包
         ]
         candidates.extend(sorted(glob.glob(os.path.join(ROOT, "*.apk"))))
         apk = next((p for p in candidates if os.path.isfile(p)), None)
@@ -312,7 +332,7 @@ class Handler(BaseHTTPRequestHandler):
         with open(apk, "rb") as f:
             data = f.read()
         return self._send(200, data, "application/vnd.android.package-archive",
-                          {"Content-Disposition": 'attachment; filename="warp-library.apk"'})
+                          {"Content-Disposition": 'attachment; filename="Immaterium-Library.apk"'})
 
     def _static(self, p):
         if p in ("", "/"):

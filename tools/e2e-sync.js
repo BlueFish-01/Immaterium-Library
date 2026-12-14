@@ -114,7 +114,7 @@ async function main() {
 
   const shot = async (name) => {
     const r = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    const p = 'D:\\AI生成\\项目\\warp-library\\tools\\e2e-' + name + '.png';
+    const p = 'D:\\AI生成\\项目\\Immaterium-Library\\tools\\e2e-' + name + '.png';
     fs.writeFileSync(p, Buffer.from(r.data, 'base64'));
     console.log('  截图:', p, fs.statSync(p).size, 'bytes');
   };

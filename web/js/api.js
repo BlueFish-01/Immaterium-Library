@@ -159,6 +159,26 @@ const API = (function () {
     });
   }
 
+  /* ---------------- 书签（段落级） ---------------- */
+  async function getBookmarks(bookId) {
+    if (LOCAL) return { bookmarks: await LocalDB.listBookmarks(bookId) };
+    return httpJson('/api/books/' + bookId + '/bookmarks');
+  }
+
+  async function addBookmark(b) {
+    if (LOCAL) return { id: await LocalDB.addBookmark(b) };
+    return httpJson('/api/books/' + b.book_id + '/bookmarks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(b),
+    });
+  }
+
+  async function deleteBookmark(id) {
+    if (LOCAL) return LocalDB.deleteBookmark(id);
+    return httpJson('/api/bookmarks/' + id, { method: 'DELETE' });
+  }
+
   async function status() {
     return httpJson('/api/status');
   }
@@ -241,6 +261,7 @@ const API = (function () {
     const localAnns = await LocalDB.changesSince(since);
     const localProgs = await LocalDB.progressChangesSince(since);
     const localNotes = await LocalDB.notesChangesSince(since);
+    const localBms = await LocalDB.bookmarkChangesSince(since);
 
     const r = await fetch(srv + '/api/sync', {
       method: 'POST',
@@ -250,6 +271,7 @@ const API = (function () {
         annotations: localAnns,
         progress: localProgs,
         notes: localNotes,
+        bookmarks: localBms,
       }),
     });
     if (!r.ok) throw new Error('同步失败（' + r.status + '）');
@@ -264,12 +286,16 @@ const API = (function () {
     for (const n of data.notes || []) {
       await LocalDB.upsertNote(n);
     }
+    for (const bm of data.bookmarks || []) {
+      await LocalDB.upsertBookmark(bm);
+    }
     localStorage.setItem('warp.lastSync', String(data.serverTime || Date.now() / 1000));
 
     return {
-      pushed: localAnns.length + localProgs.length + localNotes.length,
+      pushed: localAnns.length + localProgs.length + localNotes.length
+        + localBms.length,
       pulled: (data.annotations || []).length + (data.progress || []).length
-        + (data.notes || []).length,
+        + (data.notes || []).length + (data.bookmarks || []).length,
     };
   }
 
@@ -293,6 +319,9 @@ const API = (function () {
     clearChapter: clearChapter,
     getNotes: getNotes,
     saveNote: saveNote,
+    getBookmarks: getBookmarks,
+    addBookmark: addBookmark,
+    deleteBookmark: deleteBookmark,
     status: status,
     getProgress: getProgress,
     setProgress: setProgress,

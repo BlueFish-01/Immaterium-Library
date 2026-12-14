@@ -50,6 +50,20 @@ function renderFilter() {
 }
 
 /* ------------------------------------------------ 渲染 */
+function lastReadOf(b) {
+  return b.last_read || b.lastRead || 0;
+}
+
+function ago(ts) {
+  if (!ts) return '';
+  const s = Date.now() / 1000 - ts;
+  if (s < 60) return '刚刚';
+  if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+  if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+  if (s < 86400 * 30) return Math.floor(s / 86400) + ' 天前';
+  return Math.floor(s / 86400 / 30) + ' 个月前';
+}
+
 function currentList() {
   let list = state.books.slice();
   if (state.filter === 'none') {
@@ -63,7 +77,13 @@ function currentList() {
     list = list.filter((b) => (b.title || '').toLowerCase().indexOf(q) >= 0
       || (b.creator || '').toLowerCase().indexOf(q) >= 0);
   }
-  return list;
+  // 最近阅读排前面；没读过的按导入顺序（id 大的新）
+  return list.sort((a, b) => {
+    const la = lastReadOf(a);
+    const lb = lastReadOf(b);
+    if (la !== lb) return lb - la;
+    return (b.id || 0) - (a.id || 0);
+  });
 }
 
 async function renderShelf() {
@@ -78,6 +98,14 @@ async function renderShelf() {
       : Math.min(100, Math.round((b.chapter / total) * 100));
     const cover = await API.coverUrl(b);
 
+    const last = lastReadOf(b);
+    const parts = [];
+    if (b.chapter != null) {
+      parts.push('读到 ' + ((b.chapter || 0) + 1) + '/' + total + ' 章');
+    }
+    if (last) parts.push(ago(last));
+    const lastLine = parts.join(' · ');
+
     const el = document.createElement(state.editing ? 'div' : 'a');
     el.className = 'book' + (state.selected.has(b.id) ? ' selected' : '');
     if (!state.editing) el.href = 'reader.html?book=' + b.id;
@@ -90,7 +118,8 @@ async function renderShelf() {
       '</div>' +
       '<div class="progress"><i style="width:' + pct + '%"></i></div>' +
       '<h2>' + esc(b.title) + '</h2>' +
-      '<div class="author">' + esc(b.creator || '') + '</div>';
+      '<div class="author">' + esc(b.creator || '') + '</div>' +
+      (lastLine ? '<div class="last-read">' + esc(lastLine) + '</div>' : '');
 
     if (state.editing) {
       el.addEventListener('click', () => {

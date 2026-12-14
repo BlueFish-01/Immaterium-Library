@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WarpLibrary"
+rootProject.name = "ImmateriumLibrary"
 include ':app'

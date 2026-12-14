@@ -7,8 +7,9 @@
 const LocalDB = (function () {
   'use strict';
 
+  // 注意：库名不能跟项目改名一起改，否则手机上已有的书和笔记全部读不到
   const DB_NAME = 'warp-library';
-  const DB_VER = 2;
+  const DB_VER = 3;
 
   function open() {
     return new Promise(function (resolve, reject) {
@@ -29,6 +30,9 @@ const LocalDB = (function () {
         }
         if (!db.objectStoreNames.contains('notes')) {
           db.createObjectStore('notes', { keyPath: 'id', autoIncrement: true });
+        }
+        if (!db.objectStoreNames.contains('bookmarks')) {
+          db.createObjectStore('bookmarks', { keyPath: 'id', autoIncrement: true });
         }
       };
       req.onsuccess = function () { resolve(req.result); };
@@ -58,6 +62,7 @@ const LocalDB = (function () {
         chapter: prog ? prog.chapter : null,
         para: prog ? prog.para : null,
         sentence: prog ? prog.sentence : null,
+        lastRead: prog ? prog.updatedAt : null,
       }));
     }
     return out.sort(function (a, b) { return b.id - a.id; });
@@ -461,6 +466,111 @@ const LocalDB = (function () {
     });
   }
 
+  /* ---------------- 书签（段落级） ---------------- */
+  async function listBookmarks(bookId) {
+    const db = await open();
+    const all = await p(db.transaction('bookmarks', 'readonly').objectStore('bookmarks').getAll());
+    return all.filter(function (x) { return x.bookId === bookId && !x.deleted; })
+      .sort(function (a, b) { return (a.chapter - b.chapter) || (a.para - b.para); });
+  }
+
+  async function addBookmark(b) {
+    const db = await open();
+    const all = await p(db.transaction('bookmarks', 'readonly').objectStore('bookmarks').getAll());
+    const dup = all.find(function (x) {
+      return x.bookId === b.book_id && x.chapter === b.chapter
+        && x.para === b.para && !x.deleted;
+    });
+    if (dup) return dup.id;
+    const now = Date.now() / 1000;
+    return new Promise(function (resolve, reject) {
+      const t = db.transaction('bookmarks', 'readwrite');
+      const r = t.objectStore('bookmarks').add({
+        uuid: b.uuid || uid(),
+        bookId: b.book_id,
+        chapter: b.chapter,
+        para: b.para,
+        excerpt: b.excerpt || '',
+        createdAt: now,
+        updatedAt: now,
+        deleted: 0,
+      });
+      t.oncomplete = function () { resolve(r.result); };
+      t.onerror = function () { reject(t.error); };
+    });
+  }
+
+  async function deleteBookmark(id) {
+    const db = await open();
+    return new Promise(function (resolve, reject) {
+      const t = db.transaction('bookmarks', 'readwrite');
+      const s = t.objectStore('bookmarks');
+      const g = s.get(id);
+      g.onsuccess = function () {
+        if (!g.result) return;
+        g.result.deleted = 1;
+        g.result.updatedAt = Date.now() / 1000;
+        s.put(g.result);
+      };
+      t.oncomplete = function () { resolve(true); };
+      t.onerror = function () { reject(t.error); };
+    });
+  }
+
+  async function bookmarkChangesSince(ts) {
+    const db = await open();
+    const all = await p(db.transaction('bookmarks', 'readonly').objectStore('bookmarks').getAll());
+    return all.filter(function (x) { return (x.updatedAt || 0) > ts; })
+      .map(function (x) {
+        return {
+          uuid: x.uuid || ('legacy-bm-' + x.id),
+          book_id: x.bookId,
+          chapter: x.chapter,
+          para: x.para,
+          excerpt: x.excerpt || '',
+          created_at: x.createdAt || 0,
+          updated_at: x.updatedAt || 0,
+          deleted: x.deleted ? 1 : 0,
+        };
+      });
+  }
+
+  async function upsertBookmark(b) {
+    if (!b || !b.uuid) return;
+    const db = await open();
+    const all = await p(db.transaction('bookmarks', 'readonly').objectStore('bookmarks').getAll());
+    const hit = all.find(function (x) { return x.uuid === b.uuid; });
+    return new Promise(function (resolve, reject) {
+      const t = db.transaction('bookmarks', 'readwrite');
+      const s = t.objectStore('bookmarks');
+      if (hit) {
+        if ((b.updated_at || 0) > (hit.updatedAt || 0)) {
+          s.put(Object.assign({}, hit, {
+            bookId: b.book_id,
+            chapter: b.chapter,
+            para: b.para,
+            excerpt: b.excerpt || '',
+            updatedAt: b.updated_at || 0,
+            deleted: b.deleted ? 1 : 0,
+          }));
+        }
+      } else {
+        s.add({
+          uuid: b.uuid,
+          bookId: b.book_id,
+          chapter: b.chapter,
+          para: b.para,
+          excerpt: b.excerpt || '',
+          createdAt: b.created_at || 0,
+          updatedAt: b.updated_at || 0,
+          deleted: b.deleted ? 1 : 0,
+        });
+      }
+      t.oncomplete = function () { resolve(true); };
+      t.onerror = function () { reject(t.error); };
+    });
+  }
+
   return {
     listBooks: listBooks,
     addBook: addBook,
@@ -479,6 +589,11 @@ const LocalDB = (function () {
     saveChapterNote: saveChapterNote,
     notesChangesSince: notesChangesSince,
     upsertNote: upsertNote,
+    listBookmarks: listBookmarks,
+    addBookmark: addBookmark,
+    deleteBookmark: deleteBookmark,
+    bookmarkChangesSince: bookmarkChangesSince,
+    upsertBookmark: upsertBookmark,
     changesSince: changesSince,
     progressChangesSince: progressChangesSince,
     upsertAnnotation: upsertAnnotation,

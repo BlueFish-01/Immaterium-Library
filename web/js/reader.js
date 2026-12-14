@@ -14,8 +14,10 @@
     chapterIdx: 0,
     anns: [],
     paras: [],
-    cursor: 0,
+    para: 0,        // 当前可见段落（0 起）
+    cursor: 0,      // 已保存的章节位置，用于判断是否需要落盘
     noteId: null,
+    bookmarks: [],
   };
 
   /* ------------------------------------------------ 工具 */
@@ -131,21 +133,49 @@
   }
 
   /* ------------------------------------------------ 章节 */
-  async function openChapter(idx, keepScroll) {
+  async function openChapter(idx, para) {
     if (idx < 0 || idx >= state.chapters.length) return;
     state.chapterIdx = idx;
     const stage = $('#stage');
-    const st = keepScroll ? stage.scrollTop : 0;
 
     const res = await API.getAnnotations(bookId, idx);
     state.anns = res.annotations || [];
 
     renderChapter(state.chapters[idx]);
     renderToc();
-    stage.scrollTop = st;
+    if (typeof para === 'number' && para > 0) {
+      scrollToPara(para);
+      state.para = para;
+    } else {
+      stage.scrollTop = 0;
+      state.para = 0;
+    }
     updateProgress();
     loadChapterNote();
+    renderBookmarks();
     saveProgress();
+  }
+
+  /* 把第 pi 段顶到可视区上方 */
+  function scrollToPara(pi) {
+    const el = document.querySelector('#page .para[data-p="' + pi + '"]');
+    if (!el) return;
+    const stage = $('#stage');
+    const st = stage.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    stage.scrollTop += (r.top - st.top) - 8;
+  }
+
+  /* 当前看得见的第一段 */
+  function currentParaIndex() {
+    const paras = $$('#page .para');
+    if (!paras.length) return 0;
+    const top = $('#stage').getBoundingClientRect().top + 8;
+    for (let i = 0; i < paras.length; i++) {
+      const r = paras[i].getBoundingClientRect();
+      if (r.bottom > top) return i;
+    }
+    return paras.length - 1;
   }
 
   function prevChapter() {
@@ -163,8 +193,93 @@
   function saveProgress() {
     clearTimeout(progTimer);
     progTimer = setTimeout(() => {
-      API.setProgress(bookId, state.chapterIdx, state.cursor, 0).catch(() => {});
-    }, 500);
+      API.setProgress(bookId, state.chapterIdx, state.para, 0).catch(() => {});
+    }, 600);
+  }
+
+  /* ------------------------------------------------ 书签（段落级） */
+  async function loadBookmarks() {
+    try {
+      const r = await API.getBookmarks(bookId);
+      state.bookmarks = (r.bookmarks || []).filter((b) => !b.deleted);
+    } catch (e) {
+      state.bookmarks = [];
+    }
+    renderBookmarks();
+  }
+
+  function renderBookmarks() {
+    const list = $('#bmList');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!state.bookmarks.length) {
+      list.innerHTML = '<div class="bm-empty">还没有书签</div>';
+      return;
+    }
+    state.bookmarks.forEach((bm) => {
+      const row = document.createElement('div');
+      row.className = 'bm-item';
+      const ch = document.createElement('span');
+      ch.className = 'bm-ch';
+      ch.textContent = String((bm.chapter || 0) + 1);
+      const tx = document.createElement('span');
+      tx.className = 'bm-txt';
+      tx.textContent = bm.excerpt || ('第 ' + ((bm.para || 0) + 1) + ' 段');
+      const del = document.createElement('button');
+      del.className = 'bm-del';
+      del.title = '删除';
+      del.textContent = '×';
+      row.appendChild(ch);
+      row.appendChild(tx);
+      row.appendChild(del);
+      row.addEventListener('click', (e) => {
+        if (e.target === del) return;
+        goBookmark(bm);
+      });
+      del.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+          await API.deleteBookmark(bm.id);
+          await loadBookmarks();
+          toast('书签已删除');
+        } catch (err) {
+          toast('删除失败：' + err.message);
+        }
+      });
+      list.appendChild(row);
+    });
+  }
+
+  function goBookmark(bm) {
+    if (bm.chapter === state.chapterIdx) {
+      scrollToPara(bm.para);
+      state.para = bm.para;
+      saveProgress();
+    } else {
+      openChapter(bm.chapter, bm.para);
+    }
+    if (isMobile()) setToc(false);
+  }
+
+  async function addBookmarkHere() {
+    const pi = state.para;
+    const text = (state.paras[pi] || '').slice(0, 60);
+    if (!text.trim()) {
+      toast('这一页没有可标记的段落');
+      return;
+    }
+    try {
+      await API.addBookmark({
+        book_id: bookId,
+        chapter: state.chapterIdx,
+        para: pi,
+        excerpt: text,
+      });
+      await loadBookmarks();
+      toast('已加书签：' + text.slice(0, 12) + '…');
+    } catch (e) {
+      toast('加书签失败：' + e.message);
+    }
   }
 
   /* ------------------------------------------------ 随笔 */
@@ -485,22 +600,27 @@
     $('#bookTitle').textContent = pkg.book.title;
 
     let ch = 0;
+    let pa = 0;
     try {
       const prog = await API.getProgress(bookId);
-      if (prog && typeof prog.chapter === 'number') {
-        ch = Math.min(prog.chapter, state.chapters.length - 1);
+      if (prog) {
+        if (typeof prog.chapter === 'number') ch = prog.chapter;
+        if (typeof prog.para === 'number') pa = prog.para;
       }
     } catch (e) { /* ignore */ }
 
     bindNote();
     setEpigraph();
-    await openChapter(Math.max(0, ch));
+    await openChapter(Math.max(0, ch), pa);
+    await loadBookmarks();
   }
 
   /* ------------------------------------------------ 事件 */
   $('#backBtn').addEventListener('click', () => { location.href = 'index.html'; });
   $('#prevCh').addEventListener('click', prevChapter);
   $('#nextCh').addEventListener('click', nextChapter);
+  $('#bmAdd').addEventListener('click', addBookmarkHere);
+  $('#bmHere').addEventListener('click', addBookmarkHere);
 
   /* 侧栏开关：桌面切宽度，手机切抽屉 */
   function isMobile() {
@@ -690,8 +810,11 @@
   stage.addEventListener('touchmove', onTouchMove, { passive: true });
   stage.addEventListener('touchend', onTouchEnd);
   stage.addEventListener('scroll', () => {
-    if (state.cursor !== state.chapterIdx) {
+    const pi = currentParaIndex();
+    if (pi !== state.para) {
+      state.para = pi;
       state.cursor = state.chapterIdx;
+      saveProgress();
     }
   });
 

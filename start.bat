@@ -11,15 +11,15 @@ set "PYTHONIOENCODING=utf-8"
 rem ---------- reader server (port 8899) ----------
 powershell -NoProfile -Command "if (Test-NetConnection 127.0.0.1 -Port 8899 -InformationLevel Quiet) { exit 0 } else { exit 1 }" >nul 2>&1
 if errorlevel 1 (
-  echo Starting WarpLibrary server ...
+  echo Starting Immaterium-Library server ...
   start "" /min "D:\Tools\Python312\python.exe" -u "%~dp0server.py"
 ) else (
-  echo WarpLibrary server already running.
+  echo Immaterium-Library server already running.
 )
 
 ping -n 3 127.0.0.1 >nul
 start "" http://127.0.0.1:8899/
 
 echo.
-echo WarpLibrary : http://127.0.0.1:8899/
+echo Immaterium-Library : http://127.0.0.1:8899/
 ping -n 4 127.0.0.1 >nul

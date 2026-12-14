@@ -1,4 +1,4 @@
-# 亚空间Library
+# 亚空间Library（Immaterium-Library）
 
 一个纯粹的阅读器：电脑管书库，手机躺着读。批注、随笔、进度两端同步。
 
